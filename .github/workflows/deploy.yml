@@ -1,0 +1,51 @@
+# Deploy the agent-inbox Worker to Cloudflare on push to main.
+#
+# Required repo secrets (Settings -> Secrets and variables -> Actions):
+#   CLOUDFLARE_API_TOKEN     API token with Workers deploy permission
+#   CLOUDFLARE_ACCOUNT_ID    your Cloudflare account id
+#   INBOX_KV_NAMESPACE_ID    id of the INBOX_KV namespace, created once with:
+#                              npx wrangler kv namespace create INBOX_KV
+#                              (the id is injected into wrangler.toml
+#                               at deploy time, below)
+#
+# Worker secrets (API_KEY, WHATSAPP_API_KEY, WHATSAPP_USER_ID) are NOT set
+# by this workflow. Set them once with `npx wrangler secret put ...` or in
+# the Cloudflare dashboard:
+#   API_KEY           the key your agents use (header X-API-Key, or ?key=
+#                     on the inbox page / /send)
+#   WHATSAPP_API_KEY  the agent's API key (WhatsApp agent chat -> Chat info
+#                     -> API key)
+#   WHATSAPP_USER_ID  your INTERNAL creator user id (integer) — NOT your
+#                     phone number
+
+name: Deploy Worker
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      # wrangler.toml ships with a placeholder KV namespace id; replace it
+      # with the real one from repo secrets before deploying.
+      # (This edits only the runner's checkout, never the repo.)
+      - name: Inject KV namespace id into wrangler.toml
+        run: |
+          sed -i 's/REPLACE_WITH_KV_NAMESPACE_ID/${{ secrets.INBOX_KV_NAMESPACE_ID }}/' \
+            wrangler.toml
+          grep -q 'REPLACE_WITH_KV_NAMESPACE_ID' wrangler.toml \
+            && { echo "KV namespace id was not replaced"; exit 1; } || true
+
+      - name: Deploy agent-inbox
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
