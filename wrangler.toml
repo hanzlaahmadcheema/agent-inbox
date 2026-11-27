@@ -1,0 +1,31 @@
+name = "agent-inbox"
+main = "src/index.js"
+compatibility_date = "2026-11-27"
+
+# KV namespace holding the inbox messages.
+# Create one with `npx wrangler kv namespace create INBOX_KV` and paste
+# the printed id below, replacing REPLACE_WITH_KV_NAMESPACE_ID.
+# (The binding name must stay INBOX_KV.)
+[[kv_namespaces]]
+binding = "INBOX_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# No service bindings, no vars with secrets. Everything sensitive is a
+# Worker secret, set after deploying:
+#   npx wrangler secret put API_KEY          # the key your agents use
+#                                            # (header X-API-Key, or ?key=
+#                                            # on the inbox page / /send)
+#   npx wrangler secret put WHATSAPP_API_KEY # the agent's API key from the
+#                                            # WhatsApp agent chat
+#                                            # (Chat info -> API key)
+#   npx wrangler secret put WHATSAPP_USER_ID # your INTERNAL creator user id
+#                                            # (an integer, e.g.
+#                                            # YOUR_INTERNAL_USER_ID, taken
+#                                            # from an inbound message's
+#                                            # `from` field via GET /updates
+#                                            # with offset=0. It is NOT your
+#                                            # phone number.)
+#
+# Secrets NEVER go in this file. The Worker reads them only from the
+# environment. Generate a strong random API key at deploy time, e.g.:
+#   openssl rand -base64 32
