@@ -1,0 +1,1 @@
+{"description":"API-key-protected message inbox for agents: send notifications, get them on WhatsApp, reply from a mobile page, poll for replies. One dependency-free Cloudflare Worker.","main":"src/index.js","name":"agent-inbox","private":true,"scripts":{"check":"node --check src/index.js","deploy":"wrangler deploy","dev":"wrangler dev"},"type":"module","version":"1.0.0"}
