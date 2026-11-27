@@ -12,7 +12,7 @@ Any agent can notify you, you reply from a page on your phone, and the agent pol
 [![Deploy](https://img.shields.io/badge/deploy-wrangler%20%7C%20GitHub%20Actions-blue)](.github/workflows/deploy.yml)
 [![No runtime dependencies](https://img.shields.io/badge/dependencies-zero-brightgreen)](#)
 
-[Quickstart](#-quickstart) · [API reference](#-api-reference) · [Agent guide](docs/AGENT_GUIDE.md) · [Troubleshooting](#-troubleshooting)
+[Quickstart](#-quickstart) · [API reference](#-api-reference) · [Agent guide](docs/AGENT_GUIDE.md) · [Skill](skills/agent-inbox/SKILL.md) · [Troubleshooting](#-troubleshooting)
 
 </div>
 
@@ -36,6 +36,8 @@ flowchart LR
 4. The agent polls `GET /replies` and picks up your answer.
 
 > **What it is not:** a WhatsApp Business / Cloud API integration, a chatbot, or a group-messaging tool. The WhatsApp side uses the **WhatsApp Agent Platform** — the API behind third-party agents on personal WhatsApp. The agent can only message the WhatsApp account that created it (you).
+
+> **For agents:** load the skill at [`skills/agent-inbox/SKILL.md`](skills/agent-inbox/SKILL.md) — it teaches the notify → poll loop, endpoints, errors and limits, so any agent can use this inbox.
 
 ---
 
