@@ -1,0 +1,5 @@
+name: "agent-inbox"
+title: "Agent Inbox — notify a human on WhatsApp and poll for their reply"
+description: "Send notifications to a human over WhatsApp through an API-key-protected Cloudflare Worker inbox and poll for their reply — for approvals, questions and urgent updates when the human is not in the chat."
+category: "Work and knowledge"
+include_in_prompt: true
