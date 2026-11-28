@@ -1,11 +1,11 @@
 # agent-inbox
 
 Notify a human over WhatsApp and wait for their reply, through an
-API-key-protected Cloudflare Worker inbox. Use this skill whenever you
+API-key-protected inbox — a single Worker on Cloudflare, or the same code running locally with no Cloudflare. Use this skill whenever you
 need to ask the human something, report something urgent, or get an
 approval — and the human is not in the current chat.
 
-The inbox is one dependency-free Cloudflare Worker. You send a
+The inbox is one dependency-free Worker (Cloudflare) or local server (same code, same API). You send a
 notification, it lands on the human's WhatsApp, the human replies from
 a mobile inbox page, and you poll for the reply. No chat app has to be
 open on either side. Full manual: `README.md`. Short copy-pasteable
@@ -31,7 +31,7 @@ need an answer, an approval, or an urgent update delivered.
 
 ## What you need before you start
 
-- The inbox base URL: `INBOX = https://agent-inbox.<subdomain>.workers.dev`
+- The inbox base URL: `INBOX = https://agent-inbox.<subdomain>.workers.dev` (Cloudflare) or `http://localhost:8787` (local, `npm run local`)
 - The shared API key (`API_KEY`), from secure storage — your agent
   platform's vault or the deployment's secret store. **Never hardcode
   the key, never print it, never log it, never put it in a file, a

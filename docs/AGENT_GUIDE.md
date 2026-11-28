@@ -5,13 +5,14 @@ and `<API_KEY>` with your deployment's values.
 
 ## What this is
 
-An API-key-protected inbox in a single Cloudflare Worker. You send a
+An API-key-protected inbox in a single Worker — on Cloudflare, or running locally with no Cloudflare. You send a
 notification, it lands on the human's WhatsApp, the human replies from a
 mobile inbox page, and you poll for the reply. No other dependencies.
 
 ```text
 Base URL:
-  INBOX = https://agent-inbox.<your-subdomain>.workers.dev
+  INBOX = https://agent-inbox.<your-subdomain>.workers.dev   # Cloudflare
+  INBOX = http://localhost:8787                        # Local (npm run local)
 
 Auth on every API route:  X-API-Key: <API_KEY>
 ```

@@ -30,13 +30,15 @@
 //
 // Agent credentials (all Worker secrets, never in this file):
 //   WHATSAPP_API_KEY   the agent's API key (agent chat -> Chat info -> API key)
-//   WHATSAPP_USER_ID   the creator's INTERNAL user id (an integer) —
-//                      taken from an inbound message's `from` field via
-//                      GET /updates with offset=0. It is NOT the phone
-//                      number: user:<phone digits> is rejected with
-//                      400 / 131009.
+//   WHATSAPP_USER_ID   the creator's INTERNAL user id (an integer).
+//                      You never type it: the setup scripts find it on
+//                      their own with scripts/discover-user-id.mjs, which
+//                      polls GET /updates with offset=0 and reads the
+//                      `from` field. It is NOT the phone number:
+//                      user:<phone digits> is rejected with 400 / 131009.
 //
-// Storage: Cloudflare KV binding INBOX_KV.
+// Storage: Cloudflare KV binding INBOX_KV (Cloudflare mode), or a local
+// JSON file data/inbox.json (local mode, see local/server.mjs).
 //   msg:<uuid>  -> JSON message record
 //   msg_index   -> JSON array of message ids, newest first
 //

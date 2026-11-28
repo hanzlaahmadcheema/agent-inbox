@@ -6,6 +6,8 @@
 
 Any agent can notify you, you reply from a page on your phone, and the agent polls for your answer — no chat app has to be open on either side.
 
+**Two ways to run it, same inbox, same API:** (1) on Cloudflare as a Worker, always on, or (2) locally on any system with Node 18+, no Cloudflare at all. Pick one in setup — `npm run setup` asks you. Your WhatsApp user id is found by the setup script on its own; you never type it.
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
 [![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black)](src/index.js)
@@ -22,13 +24,18 @@ Any agent can notify you, you reply from a page on your phone, and the agent pol
 
 ```mermaid
 flowchart LR
-    A[🤖 Agent] -->|POST /notify<br/>X-API-Key| B[agent-inbox<br/>Cloudflare Worker]
-    B -->|store| C[(Cloudflare KV)]
+    A[🤖 Agent] -->|POST /notify<br/>X-API-Key| B[agent-inbox<br/>Cloudflare Worker<br/>or local server]
+    B -->|store| C[(Cloudflare KV<br/>or local file)]
     B -->|WhatsApp Agent Platform API| D[💬 You on WhatsApp]
     D -->|reply on the inbox page| B
     B -->|store reply| C
     A -->|GET /replies?after=…| C
 ```
+
+| Option | Where it runs | Storage | Best for |
+|---|---|---|---|
+| **1. Cloudflare** | Cloudflare Worker, always on | Cloudflare KV | A public URL agents anywhere can reach |
+| **2. Local** | Your own computer, Node 18+, no Cloudflare | Local file `data/inbox.json` | Testing, private use, any system |
 
 1. An agent sends a notification — `POST /notify` (or a plain `GET /send` URL) — with your API key.
 2. The notification is stored and sent to **you on WhatsApp**.
@@ -49,8 +56,9 @@ flowchart LR
 | 💬 **WhatsApp delivery** | Notifications land on your phone as normal WhatsApp messages. |
 | 📱 **Mobile inbox page** | Read and reply from any phone browser — no app to install. |
 | 🔄 **Reply polling** | Agents fetch your answers with `GET /replies?after=<id>` — no webhook needed. |
-| 🪶 **Zero dependencies** | A single Cloudflare Worker. No framework, no database server, no cost on the free tier. |
-| ⚡ **Two deploy routes** | One command with wrangler, or automatic deploys on every push via GitHub Actions. |
+| 🪶 **Zero dependencies** | One Worker, or the same code running locally. No framework, no database server, no cost on the free tier. |
+| ⚡ **Two deploy routes** | Cloudflare with wrangler (or automatic deploys on every push via GitHub Actions), or locally with `npm run local`. |
+| 🔍 **User id found for you** | The setup scripts find your WhatsApp user id on their own (`scripts/discover-user-id.mjs`) — you never type it. |
 
 ---
 
@@ -79,42 +87,81 @@ answer, an approval, or an urgent update delivered.
 
 ### Prerequisites
 
-1. **A Cloudflare account** with Workers enabled (the free tier is enough), and [wrangler](https://developers.cloudflare.com/workers/wrangler/) installed:
-   ```bash
-   npm install -g wrangler   # then: npx wrangler login
-   ```
-2. **A WhatsApp agent** created in your own WhatsApp app: **Settings → Agents → Create an agent**. You need two things from it:
-   - Its **API key** — from the agent chat: **Chat info → API key**.
-   - Your **internal creator user id** — an integer taken from an inbound message's `from` field. The reliable way to get it: poll `GET https://api.whatsapp.com/agent/v1/updates` with `offset=0` (an offset-less poll reads from "now" and silently skips older messages; `offset=0` replays the backlog, up to 30 days). Send the agent any message from your WhatsApp first if the backlog is empty, and read the `from` value. It is **not** your phone number — `user:<phone digits>` is rejected with 400 / 131009.
-3. **An API key for this project** — the shared secret between you and your agents. Generate one, don't reuse a password:
-   ```bash
-   openssl rand -base64 32
-   ```
+1. **Node 18+** — needed for both options (`node --version`).
+2. **A WhatsApp agent** created in your own WhatsApp app. Follow the tutorial below — it takes about two minutes.
 
-### Deploy with wrangler
+### How to get your WhatsApp agent API key (step by step)
+
+1. Open **WhatsApp** on your phone.
+2. Go to **Settings** (bottom right on iPhone, top right menu on Android).
+3. Tap **Agents**.
+4. Tap **Create an agent**.
+5. Give the agent a name (e.g. `agent-inbox`) and create it. WhatsApp opens a chat with your new agent.
+6. In that agent chat, tap the **agent name at the top** to open **Chat info**.
+7. Tap **API key**. That is your `WHATSAPP_API_KEY`. Copy it — you will paste it into setup in the next step. Never share it in a chat log, screenshot, or public repo. If you ever lose it or it stops working, come back to this same screen and regenerate it (the old key stops working immediately).
+8. **Now send the agent at least 3 messages.** In the same agent chat, send three separate messages — for example:
+   - `Hello`
+   - `This is a test`
+   - `Please confirm you can see this`
+   
+   This step is required, not optional. The setup script finds your WhatsApp user id by reading the `from` field on your messages to the agent, and it needs at least one message in the last 30 days to do that. Three messages makes sure at least one is there, and it also proves the agent is actually working before you deploy anything. If you skip this, setup will stop and ask you to send the messages first.
+
+Your **internal creator user id is found for you** — the setup scripts run `scripts/discover-user-id.mjs`, which polls `GET https://api.whatsapp.com/agent/v1/updates` with `offset=0` and reads the `from` field on those three messages. It is **not** your phone number — `user:<phone digits>` is rejected with 400 / 131009. If no inbound message is found, send the agent at least 3 messages first, then run setup again. You can also run the discovery on its own at any time:
+     ```bash
+     WHATSAPP_API_KEY='<key>' node scripts/discover-user-id.mjs
+     # prints only the id, e.g. 123456789
+     # also warns you if it found fewer than 3 of your messages
+     ```
+3. **An API key for this project** — the shared secret between you and your agents. The setup scripts generate one for you (`openssl rand -base64 32`) and show it once so you can save it in your agents' vaults. Do not reuse a password.
+4. **Only for Option 1 (Cloudflare):** a Cloudflare account with Workers enabled (the free tier is enough). Option 2 needs no Cloudflare account at all.
+
+### Setup — pick one option
 
 ```bash
 git clone https://github.com/hanzlaahmadcheema/agent-inbox.git
 cd agent-inbox
-
-# 1. Create the KV namespace that holds the messages
-npx wrangler kv namespace create INBOX_KV
-# Paste the printed id into wrangler.toml, replacing
-# REPLACE_WITH_KV_NAMESPACE_ID. (The binding name must stay INBOX_KV.)
-
-# 2. Deploy the Worker
-npx wrangler deploy
-# Note the URL it prints, e.g. https://agent-inbox.<your-subdomain>.workers.dev
-
-# 3. Set the three secrets (each prompts for the value; nothing is stored in files)
-npx wrangler secret put API_KEY          # the key from the step above
-npx wrangler secret put WHATSAPP_API_KEY # the agent's API key (agent chat -> Chat info -> API key)
-npx wrangler secret put WHATSAPP_USER_ID # your INTERNAL creator user id (integer) — NOT your phone number
+npm run setup
 ```
 
-### Deploy with GitHub Actions
+It asks you to choose:
 
-Pushing to `main` deploys the Worker via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Set these **repo secrets** first (Settings → Secrets and variables → Actions):
+```
+  1) Cloudflare — Worker at https://agent-inbox.<your-subdomain>.workers.dev
+  2) Local      — this machine, no Cloudflare, http://localhost:8787
+```
+
+Both options do the same steps: generate the `API_KEY`, find your WhatsApp user id on their own, and save the three values (`API_KEY`, `WHATSAPP_API_KEY`, `WHATSAPP_USER_ID`) — as Worker secrets for Cloudflare, or in a local `.env` file for Local. Nothing is written to a committed file.
+
+### Option 1 — Cloudflare
+
+Run `npm run setup` and choose `1`, or run it directly:
+
+```bash
+bash scripts/setup-cloudflare.sh
+```
+
+It does, in order: checks the code, logs you in to Cloudflare (`npx wrangler login`), generates the `API_KEY`, creates the KV namespace `INBOX_KV` and writes its id into `wrangler.toml`, deploys the Worker (`npx wrangler deploy`), finds your WhatsApp user id, then sets the three secrets:
+
+```bash
+npx wrangler secret put API_KEY
+npx wrangler secret put WHATSAPP_API_KEY
+npx wrangler secret put WHATSAPP_USER_ID
+```
+
+By hand, the same steps are:
+
+```bash
+npx wrangler kv namespace create INBOX_KV
+# Paste the printed id into wrangler.toml, replacing REPLACE_WITH_KV_NAMESPACE_ID.
+npx wrangler deploy
+npx wrangler secret put API_KEY
+npx wrangler secret put WHATSAPP_API_KEY
+WHATSAPP_API_KEY='<key>' node scripts/discover-user-id.mjs
+# ^ prints the id — then:
+npx wrangler secret put WHATSAPP_USER_ID
+```
+
+**Deploy with GitHub Actions:** pushing to `main` deploys the Worker via [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Set these **repo secrets** first (Settings → Secrets and variables → Actions):
 
 | Secret | What it is |
 |---|---|
@@ -124,11 +171,31 @@ Pushing to `main` deploys the Worker via [`.github/workflows/deploy.yml`](.githu
 
 Worker secrets (`API_KEY`, `WHATSAPP_API_KEY`, `WHATSAPP_USER_ID`) are **not** set by the Action — set them once with `npx wrangler secret put …` or in the Cloudflare dashboard.
 
-### Smoke-test the live deployment
+### Option 2 — Local (no Cloudflare)
+
+Run `npm run setup` and choose `2`, or run it directly:
 
 ```bash
-export API_KEY='<the key from step 3>'
+bash scripts/setup-local.sh
+```
+
+It generates the `API_KEY`, finds your WhatsApp user id on its own, writes `.env` (gitignored, `chmod 600`), then offers to start the server. Or start it yourself any time:
+
+```bash
+npm run local
+# agent-inbox (local) listening on http://localhost:8787
+# Data file: ./data/inbox.json
+```
+
+Change the port with `PORT=9000 npm run local`. Messages are stored in `data/inbox.json` on this machine — delete that file to start with an empty inbox. For agents on another machine, expose this port (e.g. a tunnel) and give them that public URL instead of `localhost`.
+
+### Smoke-test (either option)
+
+```bash
+# Cloudflare:
 export INBOX='https://agent-inbox.<your-subdomain>.workers.dev'
+# Local:
+export INBOX='http://localhost:8787'
 
 curl -X POST "$INBOX/notify" -H "X-API-Key: $API_KEY" \
   -H "Content-Type: application/json" \
@@ -139,7 +206,10 @@ curl -X POST "$INBOX/notify" -H "X-API-Key: $API_KEY" \
 Then bookmark the inbox page on your phone:
 
 ```
+# Cloudflare:
 https://agent-inbox.<your-subdomain>.workers.dev/?key=<API_KEY>
+# Local (only reachable on your own network unless you exposed the port):
+http://localhost:8787/?key=<API_KEY>
 ```
 
 > ⚠️ **Never share this URL.** The key is in it — anyone with the link can read your inbox and reply as you.
@@ -148,15 +218,18 @@ https://agent-inbox.<your-subdomain>.workers.dev/?key=<API_KEY>
 
 ## 📡 API reference
 
-Base URL (replace `<your-subdomain>` with yours):
+Base URL — same API on both options:
 
 ```
+# Cloudflare (replace <your-subdomain> with yours):
 https://agent-inbox.<your-subdomain>.workers.dev
+# Local:
+http://localhost:8787
 ```
 
-**Auth (all API routes):** header `X-API-Key: <key>`. Missing or wrong key → `401 {"ok":false,"error":"unauthorized"}`. The key is compared in constant time (SHA-256 digests). If the `API_KEY` secret is not set, the routes fail closed with `500` — nothing is sent or stored.
+**Auth (all API routes):** header `X-API-Key: <key>`. Missing or wrong key → `401 {"ok":false,"error":"unauthorized"}`. The key is compared in constant time (SHA-256 digests). If the `API_KEY` is not set, the routes fail closed with `500` — nothing is sent or stored.
 
-**Storage:** Cloudflare KV (`INBOX_KV` binding). One key per message (`msg:<uuid>`) plus one index key (`msg_index`, ids newest first).
+**Storage:** Cloudflare KV (`INBOX_KV` binding) on Cloudflare, or a local file `data/inbox.json` when running locally. Either way, one entry per message (`msg:<uuid>`) plus one index entry (`msg_index`, ids newest first).
 
 | Endpoint | Method | What it does |
 |---|---|---|
@@ -249,30 +322,35 @@ curl -X POST "$INBOX/read" -H "X-API-Key: $API_KEY" \
 
 ## 🔑 API key — generate, set, rotate
 
-- **Generate:** `openssl rand -base64 32` (or `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`). Do not reuse a password.
-- **Set:** `npx wrangler secret put API_KEY`. This is the only place the key is stored; it never goes in any file. The other two secrets (`WHATSAPP_API_KEY`, `WHATSAPP_USER_ID`) are set the same way.
+- **Generate:** `openssl rand -base64 32` (or let `npm run setup` generate it for you). Do not reuse a password.
+- **Set:** Cloudflare — `npx wrangler secret put API_KEY`. This is the only place the key is stored; it never goes in any file. The other two secrets (`WHATSAPP_API_KEY`, `WHATSAPP_USER_ID`) are set the same way. Local — the key lives in `.env` (`API_KEY=...`, gitignored, `chmod 600`).
 - **Give it to agents** through a secure channel (e.g. your agent platform's secure vault), never in a chat log or a public repo.
-- **Rotate:** run `wrangler secret put API_KEY` again with a new value, then update every agent and the phone bookmark. There is no key versioning — the old key stops working immediately.
+- **Rotate:** Cloudflare — run `wrangler secret put API_KEY` again with a new value. Local — change `API_KEY` in `.env` and restart the server. Then update every agent and the phone bookmark. There is no key versioning — the old key stops working immediately.
 - **Never share a URL containing `?key=`.** The inbox page link and `/send` URLs carry the key in plain text; treat them like a password.
 
 ---
 
-## 💻 Run locally
+## 💻 Run locally (no Cloudflare)
+
+This is Option 2 from Quickstart — the same worker code, run on your own machine.
 
 ```bash
-npx wrangler dev            # serves at http://localhost:8787
+npm run setup          # choose 2, it writes .env for you
+npm run local          # serves at http://localhost:8787
+PORT=9000 npm run local   # or any port you like
 ```
 
-Secrets for local dev go in `.dev.vars` (git-ignored, never committed):
+Config lives in `.env` (gitignored, never committed — see `.env.example`):
 
 ```bash
-# .dev.vars
+# .env
 API_KEY=<the key your agents use>
 WHATSAPP_API_KEY=<the agent's API key>
-WHATSAPP_USER_ID=<your internal creator user id>
+WHATSAPP_USER_ID=<found on its own by the setup script>
+PORT=8787
 ```
 
-Syntax-check the Worker without wrangler: `node --check src/index.js`.
+Messages are stored in `data/inbox.json`. Syntax-check everything without wrangler: `npm run check` (checks `src/index.js`, `local/server.mjs` and `scripts/discover-user-id.mjs`). For Cloudflare-style local dev with wrangler instead, `npx wrangler dev` also works, with secrets in `.dev.vars`.
 
 ---
 
@@ -302,6 +380,10 @@ Syntax-check the Worker without wrangler: `node --check src/index.js`.
 | `delivered: false`, `deliver_status: 429` | Over the 12/min cap | Back off and retry |
 | Error 1042 from the `workers.dev` URL | Subdomain route disabled (API upload) | Enable it via the subdomain API call above, or redeploy with wrangler |
 | Inbox page shows "Wrong or missing key" | The `?key=` in the bookmark is stale | Update the bookmark after rotating the key |
+| `discover-user-id.mjs` exits 2, "No inbound message found" | The agent has no inbound message in the last 30 days | Send the agent at least 3 messages from your WhatsApp, then run it again |
+| `discover-user-id.mjs` warns "only 1-2 message(s) found" | Fewer than 3 of your messages in the backlog | Send the agent at least 3 messages, then run setup again, so the id is read from a recent message |
+| `discover-user-id.mjs` exits 1, HTTP 401/403 | Agent API key is wrong | Regenerate it in the agent chat (Chat info → API key) |
+| Local server exits, "API_KEY is missing" | `.env` is missing or empty | Run `npm run setup` and choose 2, or copy `.env.example` to `.env` and fill it in |
 
 ---
 
